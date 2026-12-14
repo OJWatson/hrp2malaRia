@@ -30,6 +30,9 @@ hrp2_Simulation(
   rdt.det = 1,
   rdt.nonadherence = 0,
   microscopy.use = 0,
+  switch.threshold = NULL,
+  switch.delay = 0,
+  switch.microscopy.use = 1,
   include.nmf = FALSE,
   fever.age.breaks = c(-0.1, 1, 2, 3, 4, 5, 7, 9, 11, 13, 15, 20, 25, 30, 101),
   annual.nmf.per.age.bracket = c(2.235, 1.841, 1.503, 1.175, 0.928, 0.67, 0.486, 0.512,
@@ -71,6 +74,17 @@ hrp2_Simulation(
   u.C = 6.06349,
   P.M = 0.774368,
   d.CM = 67.6952,
+  theta.0 = 0.0749886,
+  theta.1 = 0.0001191,
+  I.V0 = 1.09629,
+  k.V = 2.00048,
+  f.V0 = 0.141195,
+  a.V = 2493.41,
+  g.V = 2.91282,
+  u.V = 11.4321,
+  d.VA = 10950,
+  P.VM = 0.195768,
+  d.VM = 76.8365,
   g.1 = 1.82425,
   c.S = 0,
   c.D = 0.0676909,
@@ -126,13 +140,27 @@ hrp2_Simulation(
 
 \item{theta}{Seasonal effects. Default = 1}
 
-\item{ft}{Probability of receiving assesment. Default = 0.4}
+\item{ft}{Probability of receiving assesment. One value, or one per day as for microscopy.use. Default = 0.4}
 
-\item{rdt.det}{Probability of detecting malaria given mono infection of hrp2' strains. Default = 1}
+\item{rdt.det}{Probability of detecting malaria given mono infection of hrp2' strains. One value, or one per day
+as for microscopy.use. Default = 1}
 
-\item{rdt.nonadherence}{Probability of non adherence to test result. Default = 0, i.e. perfect adherence}
+\item{rdt.nonadherence}{Probability of non adherence to test result. One value, or one per day as for
+microscopy.use. Default = 0, i.e. perfect adherence}
 
-\item{microscopy.use}{Probability of microscopy use. Default = 0, i.e. no microscopy}
+\item{microscopy.use}{Probability of microscopy use. One value, or a vector with one value per day simulated in
+this call: 365*years + 1 rounded up to a multiple of storage, less one for a new run (whose first day is the
+initial state). A wrong length gives an error stating the length needed. Default = 0, i.e. no microscopy}
+
+\item{switch.threshold}{Annual false-negative rate that triggers a switch to tests that do not rely on hrp2.
+The rate is the share of clinical cases in the last 365 days that carry only deleted strains, i.e. the annual
+version of Percentange_Clin_Mono. On the first day the rate over the preceding 365 days exceeds
+switch.threshold, the trigger time is recorded. Default = NULL, i.e. no switch}
+
+\item{switch.delay}{Years from the trigger to the switch. From the switch onward microscopy.use is
+switch.microscopy.use, whatever was supplied, including in runs continued from this one. Default = 0}
+
+\item{switch.microscopy.use}{Value of microscopy.use after the switch. Default = 1}
 
 \item{include.nmf}{Boolean detailing whether to include nmf section. Default = FALSE}
 
@@ -219,6 +247,29 @@ Default is mean across 5 representative surveys from Burundi 2012, Liberia 2009/
 \item{P.M}{New-born immunity relative to mother’s. Default = 0.774}
 
 \item{d.CM}{Inverse of decay rate of maternal immunity (days). Default = 67.7
+## Severe disease parameters (malariasimulation defaults)}
+
+\item{theta.0}{Probability of severe disease per new infection with no immunity. Default = 0.0749886}
+
+\item{theta.1}{Maximum relative reduction. Default = 0.0001191}
+
+\item{I.V0}{Scale parameter. Default = 1.09629}
+
+\item{k.V}{Shape parameter. Default = 2.00048}
+
+\item{f.V0}{Parameter relating age to immunity. Default = 0.141195}
+
+\item{a.V}{Scale parameter relating age to immunity (days). Default = 2493.41}
+
+\item{g.V}{Shape parameter relating age to immunity. Default = 2.91282}
+
+\item{u.V}{Duration in which severe immunity is not boosted (days). Default = 11.4321}
+
+\item{d.VA}{Inverse of decay rate of acquired severe immunity (days). Default = 10950}
+
+\item{P.VM}{New-born severe immunity relative to mother's. Default = 0.195768}
+
+\item{d.VM}{Inverse of decay rate of maternal severe immunity (days). Default = 76.8365
 ## contributions to infectious reservoir by state and age}
 
 \item{g.1}{Relates infectiousness probability of detection. Default = 1.82
@@ -238,7 +289,7 @@ the probability of detection of parasites as calculated using pre-erythrcytic im
 \item{c.P}{Contribution from P. Default = 0}
 }
 \value{
-Result a list of 59 elements including the following
+Result a list of 79 elements including the following
 Time - Vector of time steps considered
 Status - Matrix of individuals' infection status by Time
 Last_Infection_Time - Vector of individual's last infection
@@ -249,6 +300,8 @@ N.Dels - Matrix of individuals' MOI of RDT resistant strains by Time
 I.B - Vector of individual's blood stage immunity
 I.CA - Vector of individual's acquired immunity
 I.CM - Vector of individual's maternal immunity
+I.VA - Vector of individual's acquired severe immunity
+I.VM - Vector of individual's maternal severe immunity
 I.D - Vector of individual's pre-erythrocytic immunity
 Counter - Simulation step counter
 d.EIR - daily EIR in individuals > 18 years
@@ -259,9 +312,24 @@ Iv - Infected mosquito population
 Prev - Daily prevalence
 N.Sens/N.Dels - sum of sensitive to diagnostic and deletion strains
 Incidence - Clinical cases / population / per day
+Severe - Expected severe cases / population / per day, i.e. the sum over new infections of their probability
+  of severe disease. As in malariasimulation, these are hospitalised severe cases at the baseline treatment
+  coverage the severe model was fitted at, before any adjustment for treatment.
+Deaths - Expected deaths / population / per day, following postie: each new infection's expected severe
+  cases are divided by 0.8 (to all severe cases), scaled by (0.58 x p + (1 - p)) / (0.1 x 0.58 + 0.9),
+  where p is the probability the infection is treated (ft times the chance of RDT detection), and multiplied by
+  0.8 x 0.065 + 0.2 x 0.60 (case fatality in hospital and in the community)
+Incidence.05, Severe.05, Deaths.05 - As above for under 5s, per under 5 per day
 Mono - monoinfected individual proportions
 FOIv - Force of infection to vectorsf
-S. ... - Series storage of various of the above
+Clin.Window - Clinical cases (row 1) and those carrying only deleted strains (row 2) on each of the last 365 days,
+  used by the switch
+Switch.Trigger.Time, Switch.Time - Time the switch was triggered and time it comes into force (NA if never
+  reached). Also returned as columns when just_storage_results = TRUE
+S. ... - Series storage of various of the above, including S.Severe, S.Severe.05, S.Deaths and S.Deaths.05,
+  which are means over the storage_capture days before each storage time, like S.Incidence. S.PCR.210 is PCR
+  prevalence in 2-10 year olds, alongside microscopy in S.Micro.210, and S.Microscopy.Use is the value of
+  microscopy.use in force on each storage day
 }
 \description{
 \code{hrp2_Simulation} simulates an individual based malaria system considering
