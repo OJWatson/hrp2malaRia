@@ -1172,7 +1172,7 @@ hrp2_Simulation <- function(
       
       # Add all together to get micro 2-10
       tot.PCR.inf.2.10 <- (round(tot.PCR.inf.2.10.D.T+tot.PCR.inf.2.10.A+tot.PCR.inf.2.10.U)) / total.2.10.over.time
-      tot.microscopy.inf.2.10 <- (round(tot.PCR.inf.2.10.D.T+sum(q.A)+sum(q.U))) / total.2.10.over.time
+      tot.microscopy.inf.2.10 <- (round(tot.PCR.inf.2.10.D.T+sum(q.A))) / total.2.10.over.time
       res$S.Micro.210[pos] <- tot.microscopy.inf.2.10
       
       # PCR All age
