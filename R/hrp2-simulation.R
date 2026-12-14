@@ -439,6 +439,12 @@ hrp2_Simulation <- function(
       reload.res$S.PCR.210 <- reload.res$S.Microscopy.Use <- NA * reload.res$S.Incidence
     }
 
+    # runs saved when infected hosts could lose their last strain: give each strainless infected host one strain,
+    # deleted with probability equal to the current deleted frequency
+    strainless <- reload.res$Status %in% 2:5 & (reload.res$N.Dels + reload.res$N.Sens) == 0
+    reload.res$N.Dels[strainless] <- rbinom(sum(strainless), 1, sum(reload.res$N.Dels) / sum(reload.res$N.Dels + reload.res$N.Sens))
+    reload.res$N.Sens[strainless] <- 1 - reload.res$N.Dels[strainless]
+
     #browser()
     new_time <- c(reload.res$Time,c(res$Time[2:(length(res$Time))]+max(reload.res$Time)))
     res <- reload.res
@@ -933,8 +939,8 @@ hrp2_Simulation <- function(
     # biting success rate dependent on age and pre-erythocytic immunity
     b <- b.0 * ( b.1 + ( (1 - b.1) / (1 + ((res$I.B / I.B0)^k.B) ) ) )
 
-    # find the positions of individuals who were bitten and can be infected
-    I_pos <- pos.bites[res$Status[pos.bites,ime] %in% c(1,2,3,4)]
+    # find the positions of individuals who were bitten and can be infected, i.e. are S, D, A or U today
+    I_pos <- pos.bites[res$Status[pos.bites,res$Counter] %in% c(1,2,3,4)]
 
     # apply force of infection to all individuals who have been bitten and can be infected
     foni <-  (1-b[I_pos])^num.bites[I_pos]
@@ -1227,7 +1233,8 @@ hrp2_Simulation <- function(
     ## loss of individual strains
     #########################
 
-    Strain_pos <- which(res$Status[,res$Counter] %in% c(2,3,4,5))
+    # only infected individuals with more than one strain can lose one, so they always keep at least one
+    Strain_pos <- which(res$Status[,res$Counter] %in% c(2,3,4,5) & (res$N.Dels[,res$Counter] + res$N.Sens[,res$Counter]) > 1)
 
     # calculate individual probabilities of losing a strain for those with strains
     probs <- 1-(exp(-time.step *(res$N.Dels[Strain_pos,res$Counter] + res$N.Sens[Strain_pos,res$Counter]) / (d.A+d.U)))
