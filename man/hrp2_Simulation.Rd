@@ -30,6 +30,9 @@ hrp2_Simulation(
   rdt.det = 1,
   rdt.nonadherence = 0,
   microscopy.use = 0,
+  switch.threshold = NULL,
+  switch.delay = 0,
+  switch.microscopy.use = 1,
   include.nmf = FALSE,
   fever.age.breaks = c(-0.1, 1, 2, 3, 4, 5, 7, 9, 11, 13, 15, 20, 25, 30, 101),
   annual.nmf.per.age.bracket = c(2.235, 1.841, 1.503, 1.175, 0.928, 0.67, 0.486, 0.512,
@@ -137,13 +140,27 @@ hrp2_Simulation(
 
 \item{theta}{Seasonal effects. Default = 1}
 
-\item{ft}{Probability of receiving assesment. Default = 0.4}
+\item{ft}{Probability of receiving assesment. One value, or one per day as for microscopy.use. Default = 0.4}
 
-\item{rdt.det}{Probability of detecting malaria given mono infection of hrp2' strains. Default = 1}
+\item{rdt.det}{Probability of detecting malaria given mono infection of hrp2' strains. One value, or one per day
+as for microscopy.use. Default = 1}
 
-\item{rdt.nonadherence}{Probability of non adherence to test result. Default = 0, i.e. perfect adherence}
+\item{rdt.nonadherence}{Probability of non adherence to test result. One value, or one per day as for
+microscopy.use. Default = 0, i.e. perfect adherence}
 
-\item{microscopy.use}{Probability of microscopy use. Default = 0, i.e. no microscopy}
+\item{microscopy.use}{Probability of microscopy use. One value, or a vector with one value per day simulated in
+this call: 365*years + 1 rounded up to a multiple of storage, less one for a new run (whose first day is the
+initial state). A wrong length gives an error stating the length needed. Default = 0, i.e. no microscopy}
+
+\item{switch.threshold}{Annual false-negative rate that triggers a switch to tests that do not rely on hrp2.
+The rate is the share of clinical cases in the last 365 days that carry only deleted strains, i.e. the annual
+version of Percentange_Clin_Mono. On the first day the rate over the preceding 365 days exceeds
+switch.threshold, the trigger time is recorded. Default = NULL, i.e. no switch}
+
+\item{switch.delay}{Years from the trigger to the switch. From the switch onward microscopy.use is
+switch.microscopy.use, whatever was supplied, including in runs continued from this one. Default = 0}
+
+\item{switch.microscopy.use}{Value of microscopy.use after the switch. Default = 1}
 
 \item{include.nmf}{Boolean detailing whether to include nmf section. Default = FALSE}
 
@@ -272,7 +289,7 @@ the probability of detection of parasites as calculated using pre-erythrcytic im
 \item{c.P}{Contribution from P. Default = 0}
 }
 \value{
-Result a list of 74 elements including the following
+Result a list of 79 elements including the following
 Time - Vector of time steps considered
 Status - Matrix of individuals' infection status by Time
 Last_Infection_Time - Vector of individual's last infection
@@ -305,8 +322,14 @@ Deaths - Expected deaths / population / per day, following postie: each new infe
 Incidence.05, Severe.05, Deaths.05 - As above for under 5s, per under 5 per day
 Mono - monoinfected individual proportions
 FOIv - Force of infection to vectorsf
+Clin.Window - Clinical cases (row 1) and those carrying only deleted strains (row 2) on each of the last 365 days,
+  used by the switch
+Switch.Trigger.Time, Switch.Time - Time the switch was triggered and time it comes into force (NA if never
+  reached). Also returned as columns when just_storage_results = TRUE
 S. ... - Series storage of various of the above, including S.Severe, S.Severe.05, S.Deaths and S.Deaths.05,
-  which are means over the storage_capture days before each storage time, like S.Incidence
+  which are means over the storage_capture days before each storage time, like S.Incidence. S.PCR.210 is PCR
+  prevalence in 2-10 year olds, alongside microscopy in S.Micro.210, and S.Microscopy.Use is the value of
+  microscopy.use in force on each storage day
 }
 \description{
 \code{hrp2_Simulation} simulates an individual based malaria system considering

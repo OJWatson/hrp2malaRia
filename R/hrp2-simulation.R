@@ -39,10 +39,21 @@
 #' @param ss Seasonal fourier terms for rainfall. 7 needed (intercept and first 3 cos and sin terms). Default = NULL
 #' @param fitness Relative fitness of hrp2 deletions. Default = 1, i.e. no fitness cost. 
 #' ## Diagnostics and nmf
-#' @param ft Probability of receiving assesment. Default = 0.4
-#' @param rdt.det Probability of detecting malaria given mono infection of hrp2' strains. Default = 1
-#' @param rdt.nonadherence Probability of non adherence to test result. Default = 0, i.e. perfect adherence
-#' @param microscopy.use Probability of microscopy use. Default = 0, i.e. no microscopy
+#' @param ft Probability of receiving assesment. One value, or one per day as for microscopy.use. Default = 0.4
+#' @param rdt.det Probability of detecting malaria given mono infection of hrp2' strains. One value, or one per day
+#'   as for microscopy.use. Default = 1
+#' @param rdt.nonadherence Probability of non adherence to test result. One value, or one per day as for
+#'   microscopy.use. Default = 0, i.e. perfect adherence
+#' @param microscopy.use Probability of microscopy use. One value, or a vector with one value per day simulated in
+#'   this call: 365*years + 1 rounded up to a multiple of storage, less one for a new run (whose first day is the
+#'   initial state). A wrong length gives an error stating the length needed. Default = 0, i.e. no microscopy
+#' @param switch.threshold Annual false-negative rate that triggers a switch to tests that do not rely on hrp2.
+#'   The rate is the share of clinical cases in the last 365 days that carry only deleted strains, i.e. the annual
+#'   version of Percentange_Clin_Mono. On the first day the rate over the preceding 365 days exceeds
+#'   switch.threshold, the trigger time is recorded. Default = NULL, i.e. no switch
+#' @param switch.delay Years from the trigger to the switch. From the switch onward microscopy.use is
+#'   switch.microscopy.use, whatever was supplied, including in runs continued from this one. Default = 0
+#' @param switch.microscopy.use Value of microscopy.use after the switch. Default = 1
 #' @param include.nmf Boolean detailing whether to include nmf section. Default = FALSE
 #' @param fever.age.breaks Age breaks for fevers
 #' @param annual.nmf.per.age.bracket Annual number of non malarial fevers sufficiently severe to trigger
@@ -115,7 +126,7 @@
 #' @importFrom stats rlnorm
 #' @importFrom utils head
 #' 
-#' @return Result a list of 74 elements including the following
+#' @return Result a list of 79 elements including the following
 #' Time - Vector of time steps considered
 #' Status - Matrix of individuals' infection status by Time
 #' Last_Infection_Time - Vector of individual's last infection
@@ -148,8 +159,14 @@
 #' Incidence.05, Severe.05, Deaths.05 - As above for under 5s, per under 5 per day
 #' Mono - monoinfected individual proportions
 #' FOIv - Force of infection to vectorsf
+#' Clin.Window - Clinical cases (row 1) and those carrying only deleted strains (row 2) on each of the last 365 days,
+#'   used by the switch
+#' Switch.Trigger.Time, Switch.Time - Time the switch was triggered and time it comes into force (NA if never
+#'   reached). Also returned as columns when just_storage_results = TRUE
 #' S. ... - Series storage of various of the above, including S.Severe, S.Severe.05, S.Deaths and S.Deaths.05,
-#'   which are means over the storage_capture days before each storage time, like S.Incidence
+#'   which are means over the storage_capture days before each storage time, like S.Incidence. S.PCR.210 is PCR
+#'   prevalence in 2-10 year olds, alongside microscopy in S.Micro.210, and S.Microscopy.Use is the value of
+#'   microscopy.use in force on each storage day
 hrp2_Simulation <- function(
   ## simulation parameters
   ID=NULL,
@@ -181,6 +198,9 @@ hrp2_Simulation <- function(
   rdt.det = 1,
   rdt.nonadherence = 0,
   microscopy.use = 0,
+  switch.threshold = NULL,
+  switch.delay = 0,
+  switch.microscopy.use = 1,
   include.nmf = FALSE,
   fever.age.breaks = c(-0.1,1,2,3,4,5,7,9,11,13,15,20,25,30,101),
   annual.nmf.per.age.bracket = c(2.235,1.841,1.503,1.175,0.928,0.67,0.486,0.512,0.475,0.429,0.652,0.747,0.804,0.789),
@@ -412,6 +432,13 @@ hrp2_Simulation <- function(
       reload.res$S.Severe <- reload.res$S.Severe.05 <- reload.res$S.Deaths <- reload.res$S.Deaths.05 <- NA * reload.res$S.Incidence
     }
 
+    # runs saved before PCR 2-10 and the switch were added: empty rolling window, not triggered, no series history
+    if(is.null(reload.res$Clin.Window)){
+      reload.res$Clin.Window <- matrix(NA_real_, nrow = 2, ncol = 365)
+      reload.res$Switch.Trigger.Time <- reload.res$Switch.Time <- NA_real_
+      reload.res$S.PCR.210 <- reload.res$S.Microscopy.Use <- NA * reload.res$S.Incidence
+    }
+
     #browser()
     new_time <- c(reload.res$Time,c(res$Time[2:(length(res$Time))]+max(reload.res$Time)))
     res <- reload.res
@@ -429,6 +456,8 @@ hrp2_Simulation <- function(
     res$S.Prev.05 <- c(reload.res$S.Prev.05,rep(0,length(save.times)))
     res$S.PCR.All <- c(reload.res$S.PCR.All,rep(0,length(save.times)))
     res$S.Micro.210 <- c(reload.res$S.Micro.210,rep(0,length(save.times)))
+    res$S.PCR.210 <- c(reload.res$S.PCR.210,rep(0,length(save.times)))
+    res$S.Microscopy.Use <- c(reload.res$S.Microscopy.Use,rep(0,length(save.times)))
     res$S.N.Sens <- c(reload.res$S.N.Sens,rep(0,length(save.times)))
     res$S.N.Dels <- c(reload.res$S.N.Dels,rep(0,length(save.times)))
     res$S.N.Sens.05 <- c(reload.res$S.N.Sens.05,rep(0,length(save.times)))
@@ -659,6 +688,13 @@ hrp2_Simulation <- function(
               "dEIR" = vector(mode = "numeric", length = res.cols),
               "FOIv" = vector(mode = "numeric", length = res.cols),
 
+              ## Switch to tests not relying on hrp2: clinical cases (row 1) and those with only deleted strains (row 2)
+              ## over the last 365 days, and times the switch is triggered and comes into force
+
+              "Clin.Window" = matrix(NA_real_, nrow = 2, ncol = 365),
+              "Switch.Trigger.Time" = NA_real_,
+              "Switch.Time" = NA_real_,
+
               ## Series Collection also
 
               "S.Times" = save.times,
@@ -689,7 +725,9 @@ hrp2_Simulation <- function(
               "S.Severe" = vector(mode = "numeric", length = srs),
               "S.Severe.05" = vector(mode = "numeric", length = srs),
               "S.Deaths" = vector(mode = "numeric", length = srs),
-              "S.Deaths.05" = vector(mode = "numeric", length = srs)
+              "S.Deaths.05" = vector(mode = "numeric", length = srs),
+              "S.PCR.210" = vector(mode = "numeric", length = srs),
+              "S.Microscopy.Use" = vector(mode = "numeric", length = srs)
 
   )
 
@@ -705,6 +743,8 @@ hrp2_Simulation <- function(
     # adjust allele frequencies if required
     if(!is.null(desired.freq)){
       res <- freq.adjust(res,desired.freq)
+      # the switch's rolling window describes the old frequencies, so start it again
+      res$Clin.Window[] <- NA
     }
     # collect non stored varables and prepare results for new simulation
     zeta <- res$Zeta
@@ -809,6 +849,23 @@ hrp2_Simulation <- function(
 
   }
 
+  ## diagnostic inputs can change over time, so expand each to one value per day simulated in this call
+  n.days <- its - start + 1
+  daily <- function(x, name){
+    if(!is.numeric(x) || !(length(x) %in% c(1, n.days)) || anyNA(x) || any(x < 0 | x > 1)){
+      stop(name, " must be one probability or a vector of ", n.days, " probabilities, one per day simulated ",
+           "(365*years + 1 rounded up to a multiple of storage, less one for a new run)", call. = FALSE)
+    }
+    rep(x, length.out = n.days)
+  }
+  ft <- daily(ft, "ft")
+  rdt.det <- daily(rdt.det, "rdt.det")
+  rdt.nonadherence <- daily(rdt.nonadherence, "rdt.nonadherence")
+  microscopy.use <- daily(microscopy.use, "microscopy.use")
+  stopifnot(is.null(switch.threshold) || (is.numeric(switch.threshold) && length(switch.threshold) == 1),
+            length(switch.delay) == 1, switch.delay >= 0,
+            length(switch.microscopy.use) == 1, switch.microscopy.use >= 0, switch.microscopy.use <= 1)
+
   ########################################################################################################################################################################################################################################
   ## INITIATE LOOP ##
   ########################################################################################################################################################################################################################################
@@ -816,6 +873,17 @@ hrp2_Simulation <- function(
   for (i in start:(its)){
 
     t <- res$Time[i]
+    # day of this call, for the diagnostic inputs
+    d <- i - start + 1
+
+    # switch to tests not relying on hrp2: on the first day the share of clinical cases over the last 365 days that carry
+    # only deleted strains exceeds switch.threshold, set microscopy.use to switch.microscopy.use switch.delay years later
+    if(!is.null(switch.threshold) && is.na(res$Switch.Trigger.Time) && !anyNA(res$Clin.Window) &&
+       sum(res$Clin.Window[1,]) > 0 && sum(res$Clin.Window[2,]) / sum(res$Clin.Window[1,]) > switch.threshold){
+      res$Switch.Trigger.Time <- t
+      res$Switch.Time <- t + round(365*switch.delay)
+    }
+    if(!is.na(res$Switch.Time) && t >= res$Switch.Time) microscopy.use[d] <- switch.microscopy.use
 
     ## initial hack to allow the first delay time steps to iterate
     if (i>storage){
@@ -953,7 +1021,7 @@ hrp2_Simulation <- function(
       rdt.det.new.infections <- rep(1,num.new.infections)
 
       # probability that hrp2' only individual will still be treated, 1 - chance of not being hrp3, microscopied or nonadherence
-      rdt.det.new.infections[which(res$N.Sens[pos.new.infections,res$Counter] == 0)] <- 1 - ((1-rdt.det)*(1-rdt.nonadherence)*(1-microscopy.use))
+      rdt.det.new.infections[which(res$N.Sens[pos.new.infections,res$Counter] == 0)] <- 1 - ((1-rdt.det[d])*(1-rdt.nonadherence[d])*(1-microscopy.use[d]))
 
       # can now add in previously U strains
       res$N.Sens[pos.new.infections.U,res$Counter] <- res$N.Sens[pos.new.infections.U,res$Counter] + U.sens
@@ -962,9 +1030,9 @@ hrp2_Simulation <- function(
       # infection outcome
 
       # N -> D
-      p.D <- phi[pos.new.infections] * (1 - (rdt.det.new.infections * ft))
+      p.D <- phi[pos.new.infections] * (1 - (rdt.det.new.infections * ft[d]))
       # N -> T
-      p.T <- phi[pos.new.infections] * rdt.det.new.infections * ft
+      p.T <- phi[pos.new.infections] * rdt.det.new.infections * ft[d]
       # N -> A
       p.A <- 1 - phi[pos.new.infections]
 
@@ -1026,7 +1094,7 @@ hrp2_Simulation <- function(
       ### Severe cases and deaths ##############################################################
 
       ## expected values over all new infections; untreated infections (incl. hrp2' only missed by the RDT) die more
-      p.treated <- rdt.det.new.infections * ft
+      p.treated <- rdt.det.new.infections * ft[d]
       deaths.V <- theta.V * (sev.treated.rr*p.treated + (1 - p.treated)) * sev.death.scaler
       kids.new.infections <- res$Age[pos.new.infections] <= (5*365)
 
@@ -1056,7 +1124,8 @@ hrp2_Simulation <- function(
       res$Prev.Mono.S.05[res$Counter] <- sum((res$N.Sens[pos.no.dels.05,res$Counter] > 0))/abs.prev.05
 
       ## Monoinfection Incidence ##
-      res$Clin.Mono.D[res$Counter] <- sum((res$N.Dels[intersect(pos.no.sens,incident_pos),res$Counter] > 0))/(N)
+      n.Clin.Mono.D <- sum((res$N.Dels[intersect(pos.no.sens,incident_pos),res$Counter] > 0))
+      res$Clin.Mono.D[res$Counter] <- n.Clin.Mono.D/(N)
       res$Clin.Mono.S[res$Counter] <- sum((res$N.Sens[intersect(pos.no.dels,incident_pos),res$Counter] > 0))/(N)
 
       ## Monoinfection Incidence Under 5s ##
@@ -1066,6 +1135,9 @@ hrp2_Simulation <- function(
       #####################################################################
 
     }
+
+    # today's clinical cases and those carrying only deleted strains, into the switch's rolling 365 day window
+    res$Clin.Window[,(i %% 365) + 1] <- if(no.infections) c(0,0) else c(length(incident_pos), n.Clin.Mono.D)
 
     ################################
     ## Non infection changes ##
@@ -1128,12 +1200,12 @@ hrp2_Simulation <- function(
         # first find those in S as the only chance that they will be treated upon seeking it for the nmf is due to nonadherence and we move them to prophylaxis
         # as they don't have any strains and should thus not be in treated
         S.pos.nmf <- nmf.pos[(res$Status[nmf.pos,res$Counter] %in% c(1))]
-        S.treated.pos.nmf <- S.pos.nmf[which(rbinom(length(S.pos.nmf),size = 1,rdt.nonadherence*ft)==1)]
+        S.treated.pos.nmf <- S.pos.nmf[which(rbinom(length(S.pos.nmf),size = 1,rdt.nonadherence[d]*ft[d])==1)]
         res$Status[S.treated.pos.nmf,res$Counter] <- 6
 
         # next find those in U as the only chance that they will be treated upon seeking it for the nmf is due to nonadherence and we move them to treated
         U.pos.nmf <- nmf.pos[(res$Status[nmf.pos,res$Counter] %in% c(4))]
-        U.treated.pos.nmf <- U.pos.nmf[which(rbinom(length(U.pos.nmf),size = 1,rdt.nonadherence*ft)==1)]
+        U.treated.pos.nmf <- U.pos.nmf[which(rbinom(length(U.pos.nmf),size = 1,rdt.nonadherence[d]*ft[d])==1)]
         res$Status[U.treated.pos.nmf,res$Counter] <- 5
 
         # next find those in D or A as they will move to treated unless they are hrp2 etc
@@ -1143,7 +1215,7 @@ hrp2_Simulation <- function(
         rdt.det.D.or.A.nmf <- rep(1,length(D.or.A.pos.nmf))
         
         # probability that hrp2' only individual will still be treated, 1 - chance of not being hrp3, microscopied or nonadherence
-        rdt.det.D.or.A.nmf[which(res$N.Sens[D.or.A.pos.nmf,res$Counter] == 0)] <- (1 - ((1-rdt.det)*(1-rdt.nonadherence)*(1-microscopy.use)))
+        rdt.det.D.or.A.nmf[which(res$N.Sens[D.or.A.pos.nmf,res$Counter] == 0)] <- (1 - ((1-rdt.det[d])*(1-rdt.nonadherence[d])*(1-microscopy.use[d])))
 
         D.or.A.treated.pos.nmf <- D.or.A.pos.nmf[which(rbinom(length(D.or.A.pos.nmf),size = 1,rdt.det.D.or.A.nmf)==1)]
         res$Status[D.or.A.treated.pos.nmf,res$Counter] <- 5
@@ -1272,20 +1344,21 @@ hrp2_Simulation <- function(
       tot.PCR.inf.2.10.A <- nrow(pos.2.10_A)
       #tot.PCR.inf.2.10.A <- sum(q.A^0.757)
       
-      # detectability of Us for PCR and microscopy 2 - 10
+      # detectability of Us for PCR 2 - 10 (subpatent so not detected by microscopy)
       f.D.U <- 1 - ((1 - f.D0) / (1 + ((res$Age[pos.2.10][pos.2.10_U[,1]] / a.D)^g.D)))
       q.U <- d.1 + ( (1 - d.1) / (1 + f.D.U*((res$I.D[pos.2.10][pos.2.10_U[,1]] / I.D0)^k.D)))
       tot.PCR.inf.2.10.U <- sum(q.U^0.186)
       
-      # Add all together to get micro 2-10
+      # Add all together to get PCR and micro 2-10
       tot.PCR.inf.2.10 <- (round(tot.PCR.inf.2.10.D.T+tot.PCR.inf.2.10.A+tot.PCR.inf.2.10.U)) / total.2.10.over.time
       tot.microscopy.inf.2.10 <- (round(tot.PCR.inf.2.10.D.T+sum(q.A))) / total.2.10.over.time
+      res$S.PCR.210[pos] <- tot.PCR.inf.2.10
       res$S.Micro.210[pos] <- tot.microscopy.inf.2.10
       
       # PCR All age
       pos.allage_U <- which(res$Status[,last.7] == 4, arr.ind = TRUE)
       
-      # detectability of Us for PCR and microscopy all age
+      # detectability of Us for PCR all age
       f.D.U <- 1 - ((1 - f.D0) / (1 + ((res$Age[pos.allage_U[,1]] / a.D)^g.D)))
       q.U <- d.1 + ( (1 - d.1) / (1 + f.D.U*((res$I.D[pos.allage_U[,1]] / I.D0)^k.D)))
       tot.PCR.inf.allage.U <- sum(q.U^0.186)
@@ -1294,6 +1367,9 @@ hrp2_Simulation <- function(
       tot.PCR.inf.allage <- (round(sum(res$Status[,last.7] %in% c(2,3,5))+tot.PCR.inf.allage.U)) / (storage_capture * N)
       
       res$S.PCR.All[pos] <- tot.PCR.inf.allage
+
+      # microscopy.use in force today, which the switch may have changed
+      res$S.Microscopy.Use[pos] <- microscopy.use[d]
 
     }
 
@@ -1332,6 +1408,8 @@ hrp2_Simulation <- function(
     dat$Percentange_Clin_Mono_S05 <- dat$S.Clin.Mono.S.05 / dat$S.Incidence.05
     dat$Percentange_Clin_Mono_S[is.na(dat$Percentange_Clin_Mono_S)] <- 0
     dat$Percentange_Clin_Mono_S05[is.na(dat$Percentange_Clin_Mono_S05)] <- 0
+    dat$Switch.Trigger.Time <- res$Switch.Trigger.Time
+    dat$Switch.Time <- res$Switch.Time
     
     dat
   }
