@@ -84,6 +84,18 @@
 #' @param u.C Duration in which immunity is not boosted (days). Default = 6.06
 #' @param P.M New-born immunity relative to mother’s. Default = 0.774
 #' @param d.CM Inverse of decay rate of maternal immunity (days). Default = 67.7
+#' ## Severe disease parameters (malariasimulation defaults)
+#' @param theta.0 Probability of severe disease per new infection with no immunity. Default = 0.0749886
+#' @param theta.1 Maximum relative reduction. Default = 0.0001191
+#' @param I.V0 Scale parameter. Default = 1.09629
+#' @param k.V Shape parameter. Default = 2.00048
+#' @param f.V0 Parameter relating age to immunity. Default = 0.141195
+#' @param a.V Scale parameter relating age to immunity (days). Default = 2493.41
+#' @param g.V Shape parameter relating age to immunity. Default = 2.91282
+#' @param u.V Duration in which severe immunity is not boosted (days). Default = 11.4321
+#' @param d.VA Inverse of decay rate of acquired severe immunity (days). Default = 10950
+#' @param P.VM New-born severe immunity relative to mother's. Default = 0.195768
+#' @param d.VM Inverse of decay rate of maternal severe immunity (days). Default = 76.8365
 #' ## contributions to infectious reservoir by state and age
 #' @param c.S Contribution from S. Default = 0
 #' @param c.D Contribution from D. Default = 0.068
@@ -103,7 +115,7 @@
 #' @importFrom stats rlnorm
 #' @importFrom utils head
 #' 
-#' @return Result a list of 59 elements including the following
+#' @return Result a list of 74 elements including the following
 #' Time - Vector of time steps considered
 #' Status - Matrix of individuals' infection status by Time
 #' Last_Infection_Time - Vector of individual's last infection
@@ -114,6 +126,8 @@
 #' I.B - Vector of individual's blood stage immunity
 #' I.CA - Vector of individual's acquired immunity
 #' I.CM - Vector of individual's maternal immunity
+#' I.VA - Vector of individual's acquired severe immunity
+#' I.VM - Vector of individual's maternal severe immunity
 #' I.D - Vector of individual's pre-erythrocytic immunity
 #' Counter - Simulation step counter
 #' d.EIR - daily EIR in individuals > 18 years
@@ -124,9 +138,18 @@
 #' Prev - Daily prevalence
 #' N.Sens/N.Dels - sum of sensitive to diagnostic and deletion strains
 #' Incidence - Clinical cases / population / per day
+#' Severe - Expected severe cases / population / per day, i.e. the sum over new infections of their probability
+#'   of severe disease. As in malariasimulation, these are hospitalised severe cases at the baseline treatment
+#'   coverage the severe model was fitted at, before any adjustment for treatment.
+#' Deaths - Expected deaths / population / per day, following postie: each new infection's expected severe
+#'   cases are divided by 0.8 (to all severe cases), scaled by (0.58 x p + (1 - p)) / (0.1 x 0.58 + 0.9),
+#'   where p is the probability the infection is treated (ft times the chance of RDT detection), and multiplied by
+#'   0.8 x 0.065 + 0.2 x 0.60 (case fatality in hospital and in the community)
+#' Incidence.05, Severe.05, Deaths.05 - As above for under 5s, per under 5 per day
 #' Mono - monoinfected individual proportions
 #' FOIv - Force of infection to vectorsf
-#' S. ... - Series storage of various of the above
+#' S. ... - Series storage of various of the above, including S.Severe, S.Severe.05, S.Deaths and S.Deaths.05,
+#'   which are means over the storage_capture days before each storage time, like S.Incidence
 hrp2_Simulation <- function(
   ## simulation parameters
   ID=NULL,
@@ -203,6 +226,18 @@ hrp2_Simulation <- function(
   u.C = 6.06349,
   P.M = 0.774368,
   d.CM = 67.6952,
+  ## Severe disease parameters
+  theta.0 = 0.0749886,
+  theta.1 = 0.0001191,
+  I.V0 = 1.09629,
+  k.V = 2.00048,
+  f.V0 = 0.141195,
+  a.V = 2493.41,
+  g.V = 2.91282,
+  u.V = 11.4321,
+  d.VA = 10950,
+  P.VM = 0.195768,
+  d.VM = 76.8365,
   ## contributions to infectious reservoir by state and age
   g.1 = 1.82425,
   c.S = 0,
@@ -268,6 +303,8 @@ hrp2_Simulation <- function(
     res$I.B <- res$I.B*exp(-r.B)
     res$I.CA <- res$I.CA*exp(-r.CA)
     res$I.CM <- res$I.CM*exp(-r.CM)
+    res$I.VA <- res$I.VA*exp(-r.VA)
+    res$I.VM <- res$I.VM*exp(-r.VM)
     res$I.D <- res$I.D*exp(-r.ID)
 
     ## Calculate new individual contributions
@@ -366,6 +403,15 @@ hrp2_Simulation <- function(
       reload.res <- context::task_result(id = ID,db = root)
     }
     
+    # runs saved before severe disease was added: start severe immunity from clinical immunity, no severe history
+    if(is.null(reload.res$I.VA)){
+      reload.res$I.VA <- reload.res$I.CA
+      reload.res$I.VM <- reload.res$I.CM * P.VM / P.M
+      reload.res$Last_Infection_Time.VA <- reload.res$Last_Infection_Time.CA
+      reload.res$Severe <- reload.res$Severe.05 <- reload.res$Deaths <- reload.res$Deaths.05 <- 0 * reload.res$Incidence
+      reload.res$S.Severe <- reload.res$S.Severe.05 <- reload.res$S.Deaths <- reload.res$S.Deaths.05 <- NA * reload.res$S.Incidence
+    }
+
     #browser()
     new_time <- c(reload.res$Time,c(res$Time[2:(length(res$Time))]+max(reload.res$Time)))
     res <- reload.res
@@ -397,6 +443,10 @@ hrp2_Simulation <- function(
     res$S.Clin.Mono.S <- c(reload.res$S.Clin.Mono.S,rep(0,length(save.times)))
     res$S.Clin.Mono.D.05 <- c(reload.res$S.Clin.Mono.D.05,rep(0,length(save.times)))
     res$S.Clin.Mono.S.05 <- c(reload.res$S.Clin.Mono.S.05,rep(0,length(save.times)))
+    res$S.Severe <- c(reload.res$S.Severe,rep(0,length(save.times)))
+    res$S.Severe.05 <- c(reload.res$S.Severe.05,rep(0,length(save.times)))
+    res$S.Deaths <- c(reload.res$S.Deaths,rep(0,length(save.times)))
+    res$S.Deaths.05 <- c(reload.res$S.Deaths.05,rep(0,length(save.times)))
 
     return(res)
   }
@@ -536,6 +586,14 @@ hrp2_Simulation <- function(
   r.CA = time.step / d.CA
   # per time step deccrease in maternal immunity
   r.CM = time.step / d.CM
+  # per time step deccrease in acquired and maternal severe immunity
+  r.VA = time.step / d.VA
+  r.VM = time.step / d.VM
+  # deaths per severe case, following postie (Griffin et al 2016): severe cases are counted as hospitalised, which are
+  # 80% of all severe cases; treating the infection averts 42% of severe cases, relative to the 10% treatment coverage
+  # the severe model was fitted at; case fatality is 0.065 in hospital and 0.60 in the community
+  sev.treated.rr <- 0.58
+  sev.death.scaler <- (0.8*0.065 + 0.2*0.60) / 0.8 / (0.1*sev.treated.rr + 0.9)
   # per time step rate of death
   r.Death = time.step/(d.death*365)
   # per time step fever rate
@@ -559,9 +617,12 @@ hrp2_Simulation <- function(
               "Last_Infection_Time.CA" = runif(N,0,1),
               "Last_Infection_Time.D" = runif(N,0,1),
               "Last_Bite_Time" = runif(N,0,1),
+              "Last_Infection_Time.VA" = vector(mode = "numeric", length = N),
               "I.B" = vector(mode = "numeric", length = N),
               "I.CA" = vector(mode = "numeric", length = N),
               "I.CM" = vector(mode = "numeric", length = N),
+              "I.VA" = vector(mode = "numeric", length = N),
+              "I.VM" = vector(mode = "numeric", length = N),
               "I.D" = vector(mode = "numeric", length = N),
 
               ## Mosquito / infection reservoirs and contribution lags
@@ -583,6 +644,10 @@ hrp2_Simulation <- function(
               "N.Dels.05" = vector(mode = "numeric", length = res.cols),
               "Incidence" = vector(mode = "numeric", length = res.cols),
               "Incidence.05" = vector(mode = "numeric", length = res.cols),
+              "Severe" = vector(mode = "numeric", length = res.cols),
+              "Severe.05" = vector(mode = "numeric", length = res.cols),
+              "Deaths" = vector(mode = "numeric", length = res.cols),
+              "Deaths.05" = vector(mode = "numeric", length = res.cols),
               "Prev.Mono.D" = vector(mode = "numeric", length = res.cols),
               "Prev.Mono.S" = vector(mode = "numeric", length = res.cols),
               "Prev.Mono.D.05" = vector(mode = "numeric", length = res.cols),
@@ -620,7 +685,11 @@ hrp2_Simulation <- function(
               "S.Clin.Mono.S.05" = vector(mode = "numeric", length = srs),
               "S.dEIR" = vector(mode = "numeric", length = srs),
               "S.PCR.All" = vector(mode = "numeric", length = srs),
-              "S.Micro.210" = vector(mode = "numeric", length = srs)
+              "S.Micro.210" = vector(mode = "numeric", length = srs),
+              "S.Severe" = vector(mode = "numeric", length = srs),
+              "S.Severe.05" = vector(mode = "numeric", length = srs),
+              "S.Deaths" = vector(mode = "numeric", length = srs),
+              "S.Deaths.05" = vector(mode = "numeric", length = srs)
 
   )
 
@@ -697,6 +766,13 @@ hrp2_Simulation <- function(
 
     # biting success rate dependent on age and pre-erythocytic immunity
     b <- b.0 * ( b.1 + ( (1 - b.1) / (1 + (res$I.B / I.B0)^k.B) ) )
+
+    # severe immunity is boosted like I.CA but with a longer refractory period, so start it from I.CA scaled by the
+    # ratio of equilibrium boosting rates, foi / (1 + foi*u), at each individual's daily force of infection foi
+    foi <- EIR * res$pie[,res$Counter] * b
+    res$I.VA <- res$I.CA * (1 + foi*u.C) / (1 + foi*u.V)
+    res$I.VM <- (P.VM * mean(res$I.VA[mum.pos])) * exp(-res$Age*r.VM) # maternal severe immunity
+    res$Last_Infection_Time.VA <- res$Last_Infection_Time.CA
 
     # symptom success rate dependent on age and pre-erythocytic immunity
     phi <- phi.0 * ( phi.1 + ( (1 - phi.1) / (1 + ((res$I.CA +res$I.CM) / I.C0)^k.C) ) )
@@ -804,6 +880,9 @@ hrp2_Simulation <- function(
     if(num.new.infections==0) {
       no.infections <- TRUE
       pos.no.infections <- ids
+      # so no severe cases or deaths today
+      res$Severe[res$Counter] <- res$Severe.05[res$Counter] <- 0
+      res$Deaths[res$Counter] <- res$Deaths.05[res$Counter] <- 0
     } else {
       no.infections <- FALSE
       pos.no.infections <- ids[-pos.new.infections]
@@ -813,15 +892,24 @@ hrp2_Simulation <- function(
       I.CA.boostables.pos <- pos.new.infections[which(res$Last_Infection_Time.CA[pos.new.infections] < t - u.C)]
       res$I.D[I.D.boostables.pos] <- res$I.D[I.D.boostables.pos] + 1
       res$I.CA[I.CA.boostables.pos] <- res$I.CA[I.CA.boostables.pos] + 1
+      I.VA.boostables.pos <- pos.new.infections[which(res$Last_Infection_Time.VA[pos.new.infections] < t - u.V)]
+      res$I.VA[I.VA.boostables.pos] <- res$I.VA[I.VA.boostables.pos] + 1
 
       # symptom success rate dependent on age and acquired immunity
       phi <- phi.0 * ( phi.1 + ( (1 - phi.1) / (1 + ( ( (res$I.CA +res$I.CM) / I.C0 )^k.C) ) ) )
+
+      # probability each new infection is severe, dependent on age and severe immunity (whatever its clinical outcome)
+      f.V <- 1 - ((1 - f.V0) / (1 + ((res$Age[pos.new.infections] / a.V)^g.V)))
+      theta.V <- theta.0 * ( theta.1 + ( (1 - theta.1) /
+                  (1 + f.V*( ( (res$I.VA[pos.new.infections] + res$I.VM[pos.new.infections]) / I.V0 )^k.V) ) ) )
 
       # update time of last infection
       res$Last_Infection_Time.CA[I.CA.boostables.pos] <- t - (res$Last_Infection_Time.CA[I.CA.boostables.pos] -
                                                                 floor(res$Last_Infection_Time.CA[I.CA.boostables.pos]))
       res$Last_Infection_Time.D[I.D.boostables.pos] <- t - (res$Last_Infection_Time.D[I.D.boostables.pos] -
                                                               floor(res$Last_Infection_Time.D[I.D.boostables.pos]))
+      res$Last_Infection_Time.VA[I.VA.boostables.pos] <- t - (res$Last_Infection_Time.VA[I.VA.boostables.pos] -
+                                                                floor(res$Last_Infection_Time.VA[I.VA.boostables.pos]))
     }
 
     if(!no.infections){
@@ -934,6 +1022,18 @@ hrp2_Simulation <- function(
       incident_kid_pos <- kids.y.pos[which(res$Status[kids.y.pos,res$Counter] %in% c(2,5))]
       
       res$Incidence.05[res$Counter] <- length(incident_kid_pos)/n.kids
+
+      ### Severe cases and deaths ##############################################################
+
+      ## expected values over all new infections; untreated infections (incl. hrp2' only missed by the RDT) die more
+      p.treated <- rdt.det.new.infections * ft
+      deaths.V <- theta.V * (sev.treated.rr*p.treated + (1 - p.treated)) * sev.death.scaler
+      kids.new.infections <- res$Age[pos.new.infections] <= (5*365)
+
+      res$Severe[res$Counter] <- sum(theta.V) / N
+      res$Severe.05[res$Counter] <- sum(theta.V[kids.new.infections]) / n.kids
+      res$Deaths[res$Counter] <- sum(deaths.V) / N
+      res$Deaths.05[res$Counter] <- sum(deaths.V[kids.new.infections]) / n.kids
 
       ### Strain Values ########################################################################
 
@@ -1091,10 +1191,13 @@ hrp2_Simulation <- function(
     res$I.CA[death.pos] <- 0 # no acquired immunity
     mum.pos <- res$Age %in% seq(from=20*365, to=21*365, by=0.5) # "mums"
     res$I.CM[death.pos] <- P.M * mean(res$I.CA[mum.pos]) # maternal immunity
+    res$I.VA[death.pos] <- 0 # no acquired severe immunity
+    res$I.VM[death.pos] <- P.VM * mean(res$I.VA[mum.pos]) # maternal severe immunity
     res$I.B[death.pos] <- 0 # no preerythrocytic immunity
     # assume time to be current time and no boosting period is assumed within maternal immunity
     res$Last_Infection_Time.CA[death.pos] <- t - runif(n = length(death.pos),min = 0,max = 1)
     res$Last_Infection_Time.D[death.pos] <- t - runif(n = length(death.pos),min = 0,max = 1)
+    res$Last_Infection_Time.VA[death.pos] <- res$Last_Infection_Time.CA[death.pos] # no new random draws
     res$Last_Bite_Time[death.pos] <- t - runif(n = length(death.pos),min = 0,max = 1)
     res$Age[death.pos] <- 0
     res$Zeta[death.pos] <- rlnorm(n = length(death.pos),meanlog = -zeta.sd/2, sdlog = sqrt(zeta.sd))
@@ -1130,6 +1233,10 @@ hrp2_Simulation <- function(
       res$S.Prev.05[pos] <- mean(res$Prev.05[last.7])
       res$S.Incidence[pos] <- mean(res$Incidence[last.7])
       res$S.Incidence.05[pos] <- mean(res$Incidence.05[last.7])
+      res$S.Severe[pos] <- mean(res$Severe[last.7])
+      res$S.Severe.05[pos] <- mean(res$Severe.05[last.7])
+      res$S.Deaths[pos] <- mean(res$Deaths[last.7])
+      res$S.Deaths.05[pos] <- mean(res$Deaths.05[last.7])
 
       ### Strain Storage ###
       total.last.7.strains <- sum(res$N.Sens[,last.7]) + sum(res$N.Dels[,last.7])
