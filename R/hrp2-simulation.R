@@ -1158,16 +1158,16 @@ hrp2_Simulation <- function(
       tot.PCR.inf.2.10.D.T <- nrow(pos.2.10_D.T)
       
       # detectability of As for microscopy
-      f.D.A <- 1 - ((1 - f.D0) / (1 + ((res$Age[pos.2.10_A[,1]] / a.D)^g.D)))
-      q.A <- d.1 + ( (1 - d.1) / (1 + f.D.A*((res$I.D[pos.2.10_A[,1]] / I.D0)^k.D)))
+      f.D.A <- 1 - ((1 - f.D0) / (1 + ((res$Age[pos.2.10][pos.2.10_A[,1]] / a.D)^g.D)))
+      q.A <- d.1 + ( (1 - d.1) / (1 + f.D.A*((res$I.D[pos.2.10][pos.2.10_A[,1]] / I.D0)^k.D)))
       
       # all A capture by PCR
       tot.PCR.inf.2.10.A <- nrow(pos.2.10_A)
       #tot.PCR.inf.2.10.A <- sum(q.A^0.757)
       
       # detectability of Us for PCR and microscopy 2 - 10
-      f.D.U <- 1 - ((1 - f.D0) / (1 + ((res$Age[pos.2.10_U[,1]] / a.D)^g.D)))
-      q.U <- d.1 + ( (1 - d.1) / (1 + f.D.U*((res$I.D[pos.2.10_U[,1]] / I.D0)^k.D)))
+      f.D.U <- 1 - ((1 - f.D0) / (1 + ((res$Age[pos.2.10][pos.2.10_U[,1]] / a.D)^g.D)))
+      q.U <- d.1 + ( (1 - d.1) / (1 + f.D.U*((res$I.D[pos.2.10][pos.2.10_U[,1]] / I.D0)^k.D)))
       tot.PCR.inf.2.10.U <- sum(q.U^0.186)
       
       # Add all together to get micro 2-10
