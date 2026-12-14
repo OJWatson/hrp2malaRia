@@ -1,3 +1,12 @@
+## hrp2malaRia 0.2.0
+
+* Severe immunity, with severe cases and deaths tracked in series for all ages and under 5s
+* PCR 2-10 now tracked in series
+* ft, rdt.det, rdt.nonadherence and microscopy.use can change over time
+* New switch.threshold, switch.delay and switch.microscopy.use to switch RDTs once the annual share of clinical cases only infected with hrp2 deleted strains passes a threshold
+* Bug fix for age indexing in microscopy 2-10, which also no longer counts subpatent infections
+* Infection eligibility now uses current infection status and the last strain in an infection is no longer lost, as described in Watson et al. 2017
+
 ## hrp2malaRia 0.1.3
 
 * Better NMF documentation
