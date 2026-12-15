@@ -617,6 +617,8 @@ hrp2_Simulation <- function(
   rounded.delay.mos <- round((delay.mos)/time.step)
   rounded.delay.gam <- round((delay.gam)/time.step)
   rounded.dE <- round((d.E)/time.step)
+  # the results ring must reach back to the reservoir that seeds each day's new infections' strains
+  if(storage <= rounded.dE + rounded.delay.mos) stop("storage must be more than d.E + delay.mos", call. = FALSE)
   # per time step rate for treatment
   r.T = time.step /d.T
   # per time step rate for clinincal disease clearance
@@ -931,7 +933,9 @@ hrp2_Simulation <- function(
 
     ## find buffer position
     ime <- which(res$Buffer==i-rounded.dE)
-    imm <- which(res$Buffer==i-rounded.delay.mos)
+    # strains come from the reservoir that infected the mosquitoes biting d.E days ago, delay.mos days before they
+    # became infectious (day 1 on the first day of a new run)
+    imm <- which(res$Buffer==max(1,i-rounded.dE-rounded.delay.mos))
 
     # biting rates from d.E days earlier, except for those born since, whose slot then held the person who died in
     # their place, so they are bitten at their own rate
