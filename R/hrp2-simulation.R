@@ -126,7 +126,7 @@
 #' @importFrom stats rlnorm
 #' @importFrom utils head
 #' 
-#' @return Result a list of 79 elements including the following
+#' @return Result a list of 81 elements including the following
 #' Time - Vector of time steps considered
 #' Status - Matrix of individuals' infection status by Time
 #' Last_Infection_Time - Vector of individual's last infection
@@ -141,7 +141,9 @@
 #' I.VM - Vector of individual's maternal severe immunity
 #' I.D - Vector of individual's pre-erythrocytic immunity
 #' Counter - Simulation step counter
-#' d.EIR - daily EIR in individuals > 18 years
+#' d.EIR - daily EIR in individuals > 18 years, as the proportion bitten at least once a day
+#' dEIR.Expected - daily EIR in individuals > 18 years as the expected number of infectious bites per person per
+#'   day, without the cap of one bite per person per day
 #' I.Reservoir - Vector of each strains weighted contribution to the last step's I.Reservoir
 #' Sv - Susceptible mosquito population
 #' Ev - Exposed mosquito population
@@ -166,7 +168,7 @@
 #' S. ... - Series storage of various of the above, including S.Severe, S.Severe.05, S.Deaths and S.Deaths.05,
 #'   which are means over the storage_capture days before each storage time, like S.Incidence. S.PCR.210 is PCR
 #'   prevalence in 2-10 year olds, alongside microscopy in S.Micro.210, and S.Microscopy.Use is the value of
-#'   microscopy.use in force on each storage day
+#'   microscopy.use in force on each storage day. S.dEIR.Expected is the series of dEIR.Expected, averaged like S.dEIR
 hrp2_Simulation <- function(
   ## simulation parameters
   ID=NULL,
@@ -404,6 +406,7 @@ hrp2_Simulation <- function(
     res$Infections <- head(res$Infections, -1)
     res$Kidz.Infections <- head(res$Kidz.Infections, -1)
     res$dEIR <- head(res$dEIR, -1)
+    res$dEIR.Expected <- head(res$dEIR.Expected, -1)
     res$Sv <- head(res$Sv, -1)
     res$Ev <- head(res$Ev, -1)
     res$Iv <- head(res$Iv, -1)
@@ -439,6 +442,12 @@ hrp2_Simulation <- function(
       reload.res$S.PCR.210 <- reload.res$S.Microscopy.Use <- NA * reload.res$S.Incidence
     }
 
+    # runs saved before expected EIR was added: no history
+    if(is.null(reload.res$dEIR.Expected)){
+      reload.res$dEIR.Expected <- NA * reload.res$dEIR
+      reload.res$S.dEIR.Expected <- NA * reload.res$S.dEIR
+    }
+
     # runs saved when infected hosts could lose their last strain: give each strainless infected host one strain,
     # deleted with probability equal to the current deleted frequency
     strainless <- reload.res$Status %in% 2:5 & (reload.res$N.Dels + reload.res$N.Sens) == 0
@@ -454,6 +463,7 @@ hrp2_Simulation <- function(
     res$S.Times <- reload.res$S.Times
     res$S.Status <- cbind(reload.res$S.Status,matrix(0,nrow=6,ncol=length(save.times)))
     res$S.dEIR <- c(reload.res$S.dEIR,rep(0,length(save.times)))
+    res$S.dEIR.Expected <- c(reload.res$S.dEIR.Expected,rep(0,length(save.times)))
     res$S.I.B <- c(reload.res$S.I.B,rep(0,length(save.times)))
     res$S.I.CA <- c(reload.res$S.I.CA,rep(0,length(save.times)))
     res$S.I.CM <- c(reload.res$S.I.CM,rep(0,length(save.times)))
@@ -692,6 +702,7 @@ hrp2_Simulation <- function(
               "Clin.Mono.D.05" = vector(mode = "numeric", length = res.cols),
               "Clin.Mono.S.05" = vector(mode = "numeric", length = res.cols),
               "dEIR" = vector(mode = "numeric", length = res.cols),
+              "dEIR.Expected" = vector(mode = "numeric", length = res.cols),
               "FOIv" = vector(mode = "numeric", length = res.cols),
 
               ## Switch to tests not relying on hrp2: clinical cases (row 1) and those with only deleted strains (row 2)
@@ -726,6 +737,7 @@ hrp2_Simulation <- function(
               "S.Clin.Mono.D.05" = vector(mode = "numeric", length = srs),
               "S.Clin.Mono.S.05" = vector(mode = "numeric", length = srs),
               "S.dEIR" = vector(mode = "numeric", length = srs),
+              "S.dEIR.Expected" = vector(mode = "numeric", length = srs),
               "S.PCR.All" = vector(mode = "numeric", length = srs),
               "S.Micro.210" = vector(mode = "numeric", length = srs),
               "S.Severe" = vector(mode = "numeric", length = srs),
@@ -922,6 +934,7 @@ hrp2_Simulation <- function(
     pos.bites <- which(num.bites>0)
 
     res$dEIR[res$Counter] <- sum(num.bites[res$Age>(18*365)])/(sum(res$Age>(18*365))*time.step)
+    res$dEIR.Expected[res$Counter] <- mean((a.k * res$pie[,ime] * res$Iv[ime])[res$Age>(18*365)])
     test <- sum(num.bites[res$Age>(58*365)])/(sum(res$Age>(58*365))*time.step)
     ## logging
     if(is.element(i,logtenth)) {
@@ -1306,6 +1319,7 @@ hrp2_Simulation <- function(
       ### status and EIR storage ###
       res$S.Status[,pos] <- table(factor(res$Status[,last.7],levels=1:6)) / (storage_capture*N)
       res$S.dEIR[pos] <- mean(res$dEIR[last.7])
+      res$S.dEIR.Expected[pos] <- mean(res$dEIR.Expected[last.7])
 
       ### Prevalence / Incidence Storage ###
       res$S.Prev.All[pos] <- mean(res$Prev.All[last.7])

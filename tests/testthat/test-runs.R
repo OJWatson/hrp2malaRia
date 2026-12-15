@@ -9,6 +9,9 @@ test_that("sim runs", {
                                       just_storage_results = TRUE)
   )
   expect_false("Buffer" %in% names(r))
+  expect_true("S.dEIR.Expected" %in% names(r))
+  expect_true(all(is.finite(r$S.dEIR.Expected)))
+  expect_gte(mean(r$S.dEIR.Expected), mean(r$S.dEIR))
 })
 
 test_that("severe outputs", {

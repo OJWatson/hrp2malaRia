@@ -1,3 +1,7 @@
+## hrp2malaRia 0.2.1
+
+* Expected EIR, without the cap of one bite per person per day, now tracked in series
+
 ## hrp2malaRia 0.2.0
 
 * Severe immunity, with severe cases and deaths tracked in series for all ages and under 5s

@@ -289,7 +289,7 @@ the probability of detection of parasites as calculated using pre-erythrcytic im
 \item{c.P}{Contribution from P. Default = 0}
 }
 \value{
-Result a list of 79 elements including the following
+Result a list of 81 elements including the following
 Time - Vector of time steps considered
 Status - Matrix of individuals' infection status by Time
 Last_Infection_Time - Vector of individual's last infection
@@ -304,7 +304,9 @@ I.VA - Vector of individual's acquired severe immunity
 I.VM - Vector of individual's maternal severe immunity
 I.D - Vector of individual's pre-erythrocytic immunity
 Counter - Simulation step counter
-d.EIR - daily EIR in individuals > 18 years
+d.EIR - daily EIR in individuals > 18 years, as the proportion bitten at least once a day
+dEIR.Expected - daily EIR in individuals > 18 years as the expected number of infectious bites per person per
+  day, without the cap of one bite per person per day
 I.Reservoir - Vector of each strains weighted contribution to the last step's I.Reservoir
 Sv - Susceptible mosquito population
 Ev - Exposed mosquito population
@@ -329,7 +331,7 @@ Switch.Trigger.Time, Switch.Time - Time the switch was triggered and time it com
 S. ... - Series storage of various of the above, including S.Severe, S.Severe.05, S.Deaths and S.Deaths.05,
   which are means over the storage_capture days before each storage time, like S.Incidence. S.PCR.210 is PCR
   prevalence in 2-10 year olds, alongside microscopy in S.Micro.210, and S.Microscopy.Use is the value of
-  microscopy.use in force on each storage day
+  microscopy.use in force on each storage day. S.dEIR.Expected is the series of dEIR.Expected, averaged like S.dEIR
 }
 \description{
 \code{hrp2_Simulation} simulates an individual based malaria system considering
