@@ -1,3 +1,12 @@
+## hrp2malaRia 0.2.3
+
+* Bug fix for newborns, who were bitten at the rate of the person they replaced for their first 12 days
+* Hosts who died within the gametocyte delay no longer contribute to the infectious reservoir
+* The strain of a new infection is now drawn from the reservoir d.E + delay.mos days earlier, as described in Watson et al. 2017
+* Under 5 incidence, severe cases and deaths use the same under 5 window as their denominator
+* Maternal immunity is taken before dying mothers are reset
+* Top fever age band is open ended, 2-10 prevalence is robust to a single 2-10 year old, and debugging browser calls are replaced by errors
+
 ## hrp2malaRia 0.2.2
 
 * Treatment for a non malarial fever in diseased and asymptomatic individuals is now sought with probability ft, as for susceptible and subpatent individuals and as in the pseudocode of Watson et al. 2017
