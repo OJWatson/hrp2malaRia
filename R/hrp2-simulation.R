@@ -391,8 +391,9 @@ hrp2_Simulation <- function(
     res$Iv[res$Counter] <- max(0,res$Iv[im1] + (incv - (mu.0*res$Iv[im1])))
 
     if(is.na(res$Iv[res$Counter])){
-      catach <- 7
-      browser()
+      # catach <- 7
+      # browser()
+      stop("infectious mosquitoes (Iv) are NA on day ", i, call. = FALSE)
     }
     return(res)
   }
@@ -1077,10 +1078,11 @@ hrp2_Simulation <- function(
 
 
       if(sum(is.na(res$Status[,res$Counter]))>0){
-        catach = 1
-        fev <- catach * 5
-        browser()
-        im1 <- which(res$Buffer==i-1)
+        # catach = 1
+        # fev <- catach * 5
+        # browser()
+        # im1 <- which(res$Buffer==i-1)
+        stop("NA infection states after new infections on day ", i, call. = FALSE)
       }
 
       #####################################################################
