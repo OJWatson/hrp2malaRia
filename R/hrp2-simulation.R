@@ -1290,12 +1290,13 @@ hrp2_Simulation <- function(
     res$Status[death.pos,res$Counter] <- 1 # susceptible status
     res$N.Sens[death.pos,res$Counter] <- 0 # no strains
     res$N.Dels[death.pos,res$Counter] <- 0
-    res$I.D[death.pos] <- 0 # no blood stage immunity
-    res$I.CA[death.pos] <- 0 # no acquired immunity
+    # maternal immunities from the "mums" before any who die are reset
     mum.pos <- res$Age %in% seq(from=20*365, to=21*365, by=0.5) # "mums"
     res$I.CM[death.pos] <- P.M * mean(res$I.CA[mum.pos]) # maternal immunity
-    res$I.VA[death.pos] <- 0 # no acquired severe immunity
     res$I.VM[death.pos] <- P.VM * mean(res$I.VA[mum.pos]) # maternal severe immunity
+    res$I.D[death.pos] <- 0 # no blood stage immunity
+    res$I.CA[death.pos] <- 0 # no acquired immunity
+    res$I.VA[death.pos] <- 0 # no acquired severe immunity
     res$I.B[death.pos] <- 0 # no preerythrocytic immunity
     # assume time to be current time and no boosting period is assumed within maternal immunity
     res$Last_Infection_Time.CA[death.pos] <- t - runif(n = length(death.pos),min = 0,max = 1)
