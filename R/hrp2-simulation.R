@@ -1115,7 +1115,7 @@ hrp2_Simulation <- function(
       res$Incidence[res$Counter] <- length(incident_pos) / N
 
       ## Total under 5s infection
-      kids.y.pos <- previous.y.pos[res$Age[previous.y.pos] <= (5*365)]
+      kids.y.pos <- previous.y.pos[res$Age[previous.y.pos] < (5*365)]
       n.kids <- length(pos.05)
       incident_kid_pos <- kids.y.pos[which(res$Status[kids.y.pos,res$Counter] %in% c(2,5))]
       
@@ -1126,7 +1126,7 @@ hrp2_Simulation <- function(
       ## expected values over all new infections; untreated infections (incl. hrp2' only missed by the RDT) die more
       p.treated <- rdt.det.new.infections * ft[d]
       deaths.V <- theta.V * (sev.treated.rr*p.treated + (1 - p.treated)) * sev.death.scaler
-      kids.new.infections <- res$Age[pos.new.infections] <= (5*365)
+      kids.new.infections <- res$Age[pos.new.infections] < (5*365)
 
       res$Severe[res$Counter] <- sum(theta.V) / N
       res$Severe.05[res$Counter] <- sum(theta.V[kids.new.infections]) / n.kids
