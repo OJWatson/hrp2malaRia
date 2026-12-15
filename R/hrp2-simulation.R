@@ -56,8 +56,8 @@
 #' @param switch.microscopy.use Value of microscopy.use after the switch. Default = 1
 #' @param include.nmf Boolean detailing whether to include nmf section. Default = FALSE
 #' @param fever.age.breaks Age breaks for fevers
-#' @param annual.nmf.per.age.bracket Annual number of non malarial fevers sufficiently severe to trigger
-#'   treatment seeking for the fever and receieve assessment. These are reported for each age bracket in fever.age.breaks.
+#' @param annual.nmf.per.age.bracket Annual number of non malarial fevers for each age bracket in fever.age.breaks.
+#'   Treatment is sought for a fever with probability ft, whatever the infection status of the individual.
 #'   Default is based on eLife 2017 Watson et al.
 #' @param nmf.multiplier Multiplication for annual.nmf.per.age.bracket to introduce sensitivity. Default = 1
 #' ## delays and durations
@@ -1227,7 +1227,7 @@ hrp2_Simulation <- function(
         U.treated.pos.nmf <- U.pos.nmf[which(rbinom(length(U.pos.nmf),size = 1,rdt.nonadherence[d]*ft[d])==1)]
         res$Status[U.treated.pos.nmf,res$Counter] <- 5
 
-        # next find those in D or A as they will move to treated unless they are hrp2 etc
+        # next find those in D or A as they will move to treated if they seek treatment, unless they are hrp2 etc
         D.or.A.pos.nmf <- nmf.pos[(res$Status[nmf.pos,res$Counter] %in% c(2,3))]
 
         # identify any hrp2' only individuals
@@ -1236,7 +1236,7 @@ hrp2_Simulation <- function(
         # probability that hrp2' only individual will still be treated, 1 - chance of not being hrp3, microscopied or nonadherence
         rdt.det.D.or.A.nmf[which(res$N.Sens[D.or.A.pos.nmf,res$Counter] == 0)] <- (1 - ((1-rdt.det[d])*(1-rdt.nonadherence[d])*(1-microscopy.use[d])))
 
-        D.or.A.treated.pos.nmf <- D.or.A.pos.nmf[which(rbinom(length(D.or.A.pos.nmf),size = 1,rdt.det.D.or.A.nmf)==1)]
+        D.or.A.treated.pos.nmf <- D.or.A.pos.nmf[which(rbinom(length(D.or.A.pos.nmf),size = 1,ft[d]*rdt.det.D.or.A.nmf)==1)]
         res$Status[D.or.A.treated.pos.nmf,res$Counter] <- 5
 
       }

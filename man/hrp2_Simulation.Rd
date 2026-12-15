@@ -167,7 +167,8 @@ switch.microscopy.use, whatever was supplied, including in runs continued from t
 \item{fever.age.breaks}{Age breaks for fevers}
 
 \item{annual.nmf.per.age.bracket}{Annual number of non malarial fevers for each age bracket in fever.age.breaks.
-Default is mean across 5 representative surveys from Burundi 2012, Liberia 2009/2011 and Nigeria 2010/2015}
+Treatment is sought for a fever with probability ft, whatever the infection status of the individual.
+Default is based on eLife 2017 Watson et al.}
 
 \item{nmf.multiplier}{Multiplication for annual.nmf.per.age.bracket to introduce sensitivity. Default = 1
 ## delays and durations}
