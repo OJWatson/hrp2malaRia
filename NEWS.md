@@ -1,3 +1,7 @@
+## hrp2malaRia 0.2.2
+
+* Treatment for a non malarial fever in diseased and asymptomatic individuals is now sought with probability ft, as for susceptible and subpatent individuals and as in the pseudocode of Watson et al. 2017
+
 ## hrp2malaRia 0.2.1
 
 * Expected EIR, without the cap of one bite per person per day, now tracked in series
