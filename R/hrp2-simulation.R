@@ -367,6 +367,9 @@ hrp2_Simulation <- function(
     q <- d.1 + ( (1 - d.1) / (1 + f.D*((res$I.D[A] / I.D0)^k.D)))
     cont[A] <- c.U + (c.D - c.U)*(q^g.1)
 
+    # those born after the lagged day hold the lagged status of the person who died in their place, so contribute
+    # nothing (a death resets that day's status to susceptible, so those born on the lagged day already contribute nothing)
+    cont[res$Age < rounded.delay.gam - 1] <- 0
 
     # multiply contribution by human reservoir
     h.del.reservoir <- (h.del.reservoir * cont)/tots
