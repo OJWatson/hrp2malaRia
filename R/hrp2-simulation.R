@@ -1222,7 +1222,8 @@ hrp2_Simulation <- function(
 
     if(include.nmf==TRUE){
 
-      band_ages <- cut(res$Age,fever.age.breaks*365)
+      # the top band is open ended so the oldest still get fevers
+      band_ages <- cut(res$Age,c(head(fever.age.breaks,-1)*365,Inf))
       nmf.pos <- which(sapply(band_ages,function(x){return(rbinom(1,1,1-exp(-annual.nmf.per.age.bracket[x])))})==1)
 
       if(length(nmf.pos)>0){
