@@ -929,7 +929,13 @@ hrp2_Simulation <- function(
     ime <- which(res$Buffer==i-rounded.dE)
     imm <- which(res$Buffer==i-rounded.delay.mos)
 
-    num.bites <- rbinom(n = N,1,prob = 1-exp(-(a.k * time.step * res$pie[,ime] * res$Iv[ime])))
+    # biting rates from d.E days earlier, except for those born since, whose slot then held the person who died in
+    # their place, so they are bitten at their own rate
+    pie.e <- res$pie[,ime]
+    young <- which(res$Age < rounded.dE)
+    pie.e[young] <- res$pie[young,res$Counter]
+
+    num.bites <- rbinom(n = N,1,prob = 1-exp(-(a.k * time.step * pie.e * res$Iv[ime])))
     #browser()
     pos.bites <- which(num.bites>0)
 
