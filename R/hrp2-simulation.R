@@ -367,6 +367,9 @@ hrp2_Simulation <- function(
     q <- d.1 + ( (1 - d.1) / (1 + f.D*((res$I.D[A] / I.D0)^k.D)))
     cont[A] <- c.U + (c.D - c.U)*(q^g.1)
 
+    # those born after the lagged day hold the lagged status of the person who died in their place, so contribute
+    # nothing (a death resets that day's status to susceptible, so those born on the lagged day already contribute nothing)
+    cont[res$Age < rounded.delay.gam - 1] <- 0
 
     # multiply contribution by human reservoir
     h.del.reservoir <- (h.del.reservoir * cont)/tots
@@ -391,8 +394,9 @@ hrp2_Simulation <- function(
     res$Iv[res$Counter] <- max(0,res$Iv[im1] + (incv - (mu.0*res$Iv[im1])))
 
     if(is.na(res$Iv[res$Counter])){
-      catach <- 7
-      browser()
+      # catach <- 7
+      # browser()
+      stop("infectious mosquitoes (Iv) are NA on day ", i, call. = FALSE)
     }
     return(res)
   }
@@ -613,6 +617,8 @@ hrp2_Simulation <- function(
   rounded.delay.mos <- round((delay.mos)/time.step)
   rounded.delay.gam <- round((delay.gam)/time.step)
   rounded.dE <- round((d.E)/time.step)
+  # the results ring must reach back to the reservoir that seeds each day's new infections' strains
+  if(storage <= rounded.dE + rounded.delay.mos) stop("storage must be more than d.E + delay.mos", call. = FALSE)
   # per time step rate for treatment
   r.T = time.step /d.T
   # per time step rate for clinincal disease clearance
@@ -927,9 +933,17 @@ hrp2_Simulation <- function(
 
     ## find buffer position
     ime <- which(res$Buffer==i-rounded.dE)
-    imm <- which(res$Buffer==i-rounded.delay.mos)
+    # strains come from the reservoir that infected the mosquitoes biting d.E days ago, delay.mos days before they
+    # became infectious (day 1 on the first day of a new run)
+    imm <- which(res$Buffer==max(1,i-rounded.dE-rounded.delay.mos))
 
-    num.bites <- rbinom(n = N,1,prob = 1-exp(-(a.k * time.step * res$pie[,ime] * res$Iv[ime])))
+    # biting rates from d.E days earlier, except for those born since, whose slot then held the person who died in
+    # their place, so they are bitten at their own rate
+    pie.e <- res$pie[,ime]
+    young <- which(res$Age < rounded.dE)
+    pie.e[young] <- res$pie[young,res$Counter]
+
+    num.bites <- rbinom(n = N,1,prob = 1-exp(-(a.k * time.step * pie.e * res$Iv[ime])))
     #browser()
     pos.bites <- which(num.bites>0)
 
@@ -1071,10 +1085,11 @@ hrp2_Simulation <- function(
 
 
       if(sum(is.na(res$Status[,res$Counter]))>0){
-        catach = 1
-        fev <- catach * 5
-        browser()
-        im1 <- which(res$Buffer==i-1)
+        # catach = 1
+        # fev <- catach * 5
+        # browser()
+        # im1 <- which(res$Buffer==i-1)
+        stop("NA infection states after new infections on day ", i, call. = FALSE)
       }
 
       #####################################################################
@@ -1104,7 +1119,7 @@ hrp2_Simulation <- function(
       res$Incidence[res$Counter] <- length(incident_pos) / N
 
       ## Total under 5s infection
-      kids.y.pos <- previous.y.pos[res$Age[previous.y.pos] <= (5*365)]
+      kids.y.pos <- previous.y.pos[res$Age[previous.y.pos] < (5*365)]
       n.kids <- length(pos.05)
       incident_kid_pos <- kids.y.pos[which(res$Status[kids.y.pos,res$Counter] %in% c(2,5))]
       
@@ -1115,7 +1130,7 @@ hrp2_Simulation <- function(
       ## expected values over all new infections; untreated infections (incl. hrp2' only missed by the RDT) die more
       p.treated <- rdt.det.new.infections * ft[d]
       deaths.V <- theta.V * (sev.treated.rr*p.treated + (1 - p.treated)) * sev.death.scaler
-      kids.new.infections <- res$Age[pos.new.infections] <= (5*365)
+      kids.new.infections <- res$Age[pos.new.infections] < (5*365)
 
       res$Severe[res$Counter] <- sum(theta.V) / N
       res$Severe.05[res$Counter] <- sum(theta.V[kids.new.infections]) / n.kids
@@ -1211,7 +1226,8 @@ hrp2_Simulation <- function(
 
     if(include.nmf==TRUE){
 
-      band_ages <- cut(res$Age,fever.age.breaks*365)
+      # the top band is open ended so the oldest still get fevers
+      band_ages <- cut(res$Age,c(head(fever.age.breaks,-1)*365,Inf))
       nmf.pos <- which(sapply(band_ages,function(x){return(rbinom(1,1,1-exp(-annual.nmf.per.age.bracket[x])))})==1)
 
       if(length(nmf.pos)>0){
@@ -1279,12 +1295,13 @@ hrp2_Simulation <- function(
     res$Status[death.pos,res$Counter] <- 1 # susceptible status
     res$N.Sens[death.pos,res$Counter] <- 0 # no strains
     res$N.Dels[death.pos,res$Counter] <- 0
-    res$I.D[death.pos] <- 0 # no blood stage immunity
-    res$I.CA[death.pos] <- 0 # no acquired immunity
+    # maternal immunities from the "mums" before any who die are reset
     mum.pos <- res$Age %in% seq(from=20*365, to=21*365, by=0.5) # "mums"
     res$I.CM[death.pos] <- P.M * mean(res$I.CA[mum.pos]) # maternal immunity
-    res$I.VA[death.pos] <- 0 # no acquired severe immunity
     res$I.VM[death.pos] <- P.VM * mean(res$I.VA[mum.pos]) # maternal severe immunity
+    res$I.D[death.pos] <- 0 # no blood stage immunity
+    res$I.CA[death.pos] <- 0 # no acquired immunity
+    res$I.VA[death.pos] <- 0 # no acquired severe immunity
     res$I.B[death.pos] <- 0 # no preerythrocytic immunity
     # assume time to be current time and no boosting period is assumed within maternal immunity
     res$Last_Infection_Time.CA[death.pos] <- t - runif(n = length(death.pos),min = 0,max = 1)
@@ -1350,9 +1367,9 @@ hrp2_Simulation <- function(
       # Microscopy 2-10
       pos.2.10 <- which(res$Age<(365*10) & res$Age>(365*2))
       total.2.10.over.time <- length(pos.2.10) * storage_capture
-      pos.2.10_D.T <- arrayInd(which(res$Status[pos.2.10,last.7] %in% c(2,5)), dim(res$Status[pos.2.10,]))
-      pos.2.10_A <- which(res$Status[pos.2.10,last.7] == 3, arr.ind = TRUE)
-      pos.2.10_U <- which(res$Status[pos.2.10,last.7] == 4, arr.ind = TRUE)
+      pos.2.10_D.T <- arrayInd(which(res$Status[pos.2.10,last.7,drop=FALSE] %in% c(2,5)), dim(res$Status[pos.2.10,,drop=FALSE]))
+      pos.2.10_A <- which(res$Status[pos.2.10,last.7,drop=FALSE] == 3, arr.ind = TRUE)
+      pos.2.10_U <- which(res$Status[pos.2.10,last.7,drop=FALSE] == 4, arr.ind = TRUE)
       
       # total PCR detectable in D and T, i.e. all
       tot.PCR.inf.2.10.D.T <- nrow(pos.2.10_D.T)
@@ -1377,7 +1394,7 @@ hrp2_Simulation <- function(
       res$S.Micro.210[pos] <- tot.microscopy.inf.2.10
       
       # PCR All age
-      pos.allage_U <- which(res$Status[,last.7] == 4, arr.ind = TRUE)
+      pos.allage_U <- which(res$Status[,last.7,drop=FALSE] == 4, arr.ind = TRUE)
       
       # detectability of Us for PCR all age
       f.D.U <- 1 - ((1 - f.D0) / (1 + ((res$Age[pos.allage_U[,1]] / a.D)^g.D)))
