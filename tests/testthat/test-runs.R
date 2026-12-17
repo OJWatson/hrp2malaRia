@@ -66,3 +66,15 @@ test_that("threshold switch to microscopy", {
   expect_equal(unique(r2$Switch.Time), r$Switch.Time)
   expect_true(all(tail(r2$S.Microscopy.Use, 12) == 1))
 })
+
+test_that("nmf.ft.DA = FALSE tests every fever in D and A whatever ft", {
+  run <- function(...) {
+    set.seed(1)
+    capture.output(r <- hrp2malaRia::hrp2_Simulation(EIR = 5, N = 1000, years = 1, ft = 0.1, include.nmf = TRUE,
+                                                     just_storage_results = TRUE, ...))
+    r
+  }
+  # the default is the fixed behaviour
+  expect_identical(run()$S.PCR.All, run(nmf.ft.DA = TRUE)$S.PCR.All)
+  expect_false(identical(run(nmf.ft.DA = TRUE)$S.PCR.All, run(nmf.ft.DA = FALSE)$S.PCR.All))
+})
