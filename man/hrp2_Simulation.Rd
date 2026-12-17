@@ -38,6 +38,7 @@ hrp2_Simulation(
   annual.nmf.per.age.bracket = c(2.235, 1.841, 1.503, 1.175, 0.928, 0.67, 0.486, 0.512,
     0.475, 0.429, 0.652, 0.747, 0.804, 0.789),
   nmf.multiplier = 1,
+  nmf.ft.DA = TRUE,
   ss = NULL,
   fitness = 1,
   mu.0 = 0.132,
@@ -171,6 +172,10 @@ Treatment is sought for a fever with probability ft, whatever the infection stat
 Default is based on eLife 2017 Watson et al.}
 
 \item{nmf.multiplier}{Multiplication for annual.nmf.per.age.bracket to introduce sensitivity. Default = 1
+
+\item{nmf.ft.DA}{Boolean. If TRUE (default) a non malarial fever in a diseased or asymptomatic individual is tested and
+treated only if treatment is sought (probability ft), as in 0.2.2 onwards. If FALSE every such fever is tested whatever
+ft, as in versions before 0.2.2. Susceptible and subpatent individuals use ft either way.}
 ## delays and durations}
 
 \item{ss}{Seasonal fourier terms for rainfall. 7 needed (intercept and first 3 cos and sin terms). Default = NULL}

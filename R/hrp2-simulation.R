@@ -60,6 +60,9 @@
 #'   Treatment is sought for a fever with probability ft, whatever the infection status of the individual.
 #'   Default is based on eLife 2017 Watson et al.
 #' @param nmf.multiplier Multiplication for annual.nmf.per.age.bracket to introduce sensitivity. Default = 1
+#' @param nmf.ft.DA Boolean. If TRUE (default) a non malarial fever in a diseased or asymptomatic individual is tested and
+#'   treated only if treatment is sought (probability ft), as in 0.2.2 onwards. If FALSE every such fever is tested whatever
+#'   ft, as in versions before 0.2.2. Susceptible and subpatent individuals use ft either way.
 #' ## delays and durations
 #' @param delay.mos Mosquito extrinsic incubation period (days). Default = 10
 #' @param delay.gam Delay from emergence of blood-stage parasites to onward infectivity (days). Default = 12.5
@@ -207,6 +210,7 @@ hrp2_Simulation <- function(
   fever.age.breaks = c(-0.1,1,2,3,4,5,7,9,11,13,15,20,25,30,101),
   annual.nmf.per.age.bracket = c(2.235,1.841,1.503,1.175,0.928,0.67,0.486,0.512,0.475,0.429,0.652,0.747,0.804,0.789),
   nmf.multiplier=1,
+  nmf.ft.DA = TRUE,
   ss = NULL,
   fitness = 1,
   ## entomological parameters
@@ -1252,7 +1256,9 @@ hrp2_Simulation <- function(
         # probability that hrp2' only individual will still be treated, 1 - chance of not being hrp3, microscopied or nonadherence
         rdt.det.D.or.A.nmf[which(res$N.Sens[D.or.A.pos.nmf,res$Counter] == 0)] <- (1 - ((1-rdt.det[d])*(1-rdt.nonadherence[d])*(1-microscopy.use[d])))
 
-        D.or.A.treated.pos.nmf <- D.or.A.pos.nmf[which(rbinom(length(D.or.A.pos.nmf),size = 1,ft[d]*rdt.det.D.or.A.nmf)==1)]
+        # ft applies here unless nmf.ft.DA is FALSE, when every fever in D or A is tested whatever ft (as before 0.2.2)
+        ft.nmf.D.or.A <- if(nmf.ft.DA){ft[d]} else {1}
+        D.or.A.treated.pos.nmf <- D.or.A.pos.nmf[which(rbinom(length(D.or.A.pos.nmf),size = 1,ft.nmf.D.or.A*rdt.det.D.or.A.nmf)==1)]
         res$Status[D.or.A.treated.pos.nmf,res$Counter] <- 5
 
       }

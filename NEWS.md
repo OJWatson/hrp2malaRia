@@ -1,5 +1,6 @@
 ## hrp2malaRia 0.2.3
 
+* `nmf.ft.DA = FALSE` brings back the behaviour before 0.2.2, where every non malarial fever in a diseased or asymptomatic individual was tested whatever `ft`, so the earlier simulation banks can be rerun. The default (`TRUE`) keeps the 0.2.2 fix
 * Bug fix for newborns, who were bitten at the rate of the person they replaced for their first 12 days
 * Hosts who died within the gametocyte delay no longer contribute to the infectious reservoir
 * The strain of a new infection is now drawn from the reservoir d.E + delay.mos days earlier, as described in Watson et al. 2017
